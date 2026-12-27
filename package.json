@@ -1,0 +1,6 @@
+{
+  "name":"tecno-ai-build-center","version":"1.0.0","description":"TECNO AI BUILD CENTER Windows desktop app",
+  "main":"src/main.js","scripts":{"start":"electron .","check":"node --check src/main.js && node --check src/preload.js && node --check src/renderer.js","dist":"electron-builder --win nsis"},
+  "devDependencies":{"electron":"^39.2.7","electron-builder":"^26.0.12"},
+  "build":{"appId":"lk.tecno.aibuildcenter","productName":"TECNO AI BUILD CENTER","directories":{"output":"release"},"files":["src/**/*","package.json"],"win":{"target":"nsis","artifactName":"TECNO-AI-BUILD-CENTER-Setup-${version}.${ext}"},"nsis":{"oneClick":false,"allowToChangeInstallationDirectory":true,"createDesktopShortcut":true}}
+}
