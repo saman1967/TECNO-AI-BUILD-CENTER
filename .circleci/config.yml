@@ -1,7 +1,6 @@
 version: 2.1
-
 jobs:
-  build_windows_exe:
+  build_center_windows_installer:
     machine:
       image: windows-server-2022-gui:current
       shell: powershell.exe -ExecutionPolicy Bypass
@@ -9,51 +8,25 @@ jobs:
     steps:
       - checkout
       - run:
-          name: Build TECNO Optical ERP Windows EXE
+          name: Install Node.js 22 and build TECNO AI BUILD CENTER
           no_output_timeout: 30m
           command: |
             $ErrorActionPreference = "Stop"
-
-            if ([string]::IsNullOrWhiteSpace($env:SOURCE_REPO_TOKEN)) {
-              throw "SOURCE_REPO_TOKEN is missing. Add it in CircleCI Project Settings > Environment Variables. It must have read-only Contents access to saman1967/TECNO-OPTICAL-ERP."
-            }
-
-            Write-Host "Downloading the latest stable Flutter SDK..."
-            $releaseInfo = Invoke-RestMethod "https://storage.googleapis.com/flutter_infra_release/releases/releases_windows.json"
-            $stableHash = $releaseInfo.current_release.stable
-            $release = $releaseInfo.releases | Where-Object { $_.hash -eq $stableHash } | Select-Object -First 1
-            if ($null -eq $release) { throw "Could not locate the current stable Flutter SDK release." }
-            $flutterZip = "$env:TEMP\flutter_windows_stable.zip"
-            Invoke-WebRequest -Uri ("https://storage.googleapis.com/flutter_infra_release/releases/" + $release.archive) -OutFile $flutterZip
-            Expand-Archive -Path $flutterZip -DestinationPath "$env:USERPROFILE" -Force
-            $env:PATH = "$env:USERPROFILE\flutter\bin;$env:PATH"
-            flutter --version
-
-            Write-Host "Cloning the private ERP source branch..."
-            $headers = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$env:SOURCE_REPO_TOKEN"))
-            git -c http.extraheader="AUTHORIZATION: basic $headers" clone --depth 1 --branch fresh/nova-v1 https://github.com/saman1967/TECNO-OPTICAL-ERP.git source
-            if (!(Test-Path "source\pubspec.yaml")) { throw "pubspec.yaml not found in the ERP source repository." }
-
-            Set-Location source
-            flutter config --enable-windows-desktop
-            if (!(Test-Path "windows\CMakeLists.txt")) {
-              flutter create --platforms=windows .
-            }
-            flutter pub get
-            flutter build windows --release
-
-            $exe = Get-ChildItem -Path "build\windows" -Filter "*.exe" -Recurse | Where-Object { $_.FullName -match "runner\\Release" } | Select-Object -First 1
-            if ($null -eq $exe) { throw "Release EXE was not found after the Flutter build." }
-            $releaseDir = Split-Path $exe.FullName -Parent
-            New-Item -ItemType Directory -Force -Path "..\output" | Out-Null
-            Compress-Archive -Path "$releaseDir\*" -DestinationPath "..\output\TECNO-OPTICAL-ERP-WINDOWS-RELEASE.zip" -Force
-            Write-Host "Windows release package created."
-
+            $v = "22.16.0"
+            $zip = "$env:TEMP\node.zip"
+            Invoke-WebRequest "https://nodejs.org/dist/v$v/node-v$v-win-x64.zip" -OutFile $zip
+            Expand-Archive $zip "$env:TEMP\node" -Force
+            $env:PATH = "$env:TEMP\node\node-v$v-win-x64;$env:PATH"
+            node --version
+            npm --version
+            npm install
+            npm run check
+            npm run dist
+            if (!(Test-Path "release\TECNO-AI-BUILD-CENTER-Setup-1.0.0.exe")) { throw "Windows installer EXE was not generated." }
       - store_artifacts:
-          path: output/TECNO-OPTICAL-ERP-WINDOWS-RELEASE.zip
-          destination: TECNO-OPTICAL-ERP-WINDOWS-RELEASE.zip
-
+          path: release
+          destination: TECNO-AI-BUILD-CENTER-WINDOWS-RELEASE
 workflows:
   windows_exe_only:
     jobs:
-      - build_windows_exe
+      - build_center_windows_installer
