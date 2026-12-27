@@ -1,0 +1,3 @@
+# Release status
+Included: dashboard, local project folder registration, module list, custom module draft/specification export, license readiness page, printer preference screen, Windows installer pipeline.
+Not yet implemented: production ERP plugin packaging and migrations, actual TECNO License V3 SDK connection, hardware printer bridge, AI code repair, ERP-specific build adapters and signed production releases.
