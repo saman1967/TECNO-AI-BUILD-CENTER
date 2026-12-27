@@ -1,0 +1,1 @@
+const {contextBridge,ipcRenderer}=require('electron');contextBridge.exposeInMainWorld('tecno',{state:()=>ipcRenderer.invoke('state'),save:s=>ipcRenderer.invoke('save',s),addProject:()=>ipcRenderer.invoke('project:add'),addModule:m=>ipcRenderer.invoke('module:add',m),saveSpec:s=>ipcRenderer.invoke('spec:save',s)});
