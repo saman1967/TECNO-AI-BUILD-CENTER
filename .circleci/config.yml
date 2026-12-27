@@ -1,31 +1,59 @@
-# Use the latest 2.1 version of CircleCI pipeline process engine.
-# See: https://circleci.com/docs/reference/configuration-reference/
 version: 2.1
 
-# Define a job to be invoked later in a workflow.
-# See: https://circleci.com/docs/guides/orchestrate/jobs-steps/#jobs-overview & https://circleci.com/docs/reference/configuration-reference/#jobs
 jobs:
-  say-hello:
-    # Specify the execution environment. You can specify an image from Docker Hub or use one of our convenience images from CircleCI's Developer Hub.
-    # See: https://circleci.com/docs/guides/execute/executor-intro/ & https://circleci.com/docs/reference/configuration-reference/#executor-job
-    docker:
-      # Specify the version you desire here
-      # See: https://circleci.com/developer/images/image/cimg/base
-      - image: cimg/base:current
-
-    # Add steps to the job
-    # See: https://circleci.com/docs/guides/orchestrate/jobs-steps/#steps-overview & https://circleci.com/docs/reference/configuration-reference/#steps
+  build_windows_exe:
+    machine:
+      image: windows-server-2022-gui:current
+      shell: powershell.exe -ExecutionPolicy Bypass
+    resource_class: windows.medium
     steps:
-      # Checkout the code as the first step.
       - checkout
       - run:
-          name: "Say hello"
-          command: "echo Hello, World!"
+          name: Build TECNO Optical ERP Windows EXE
+          no_output_timeout: 30m
+          command: |
+            $ErrorActionPreference = "Stop"
 
-# Orchestrate jobs using workflows
-# See: https://circleci.com/docs/guides/orchestrate/workflows/ & https://circleci.com/docs/reference/configuration-reference/#workflows
+            if ([string]::IsNullOrWhiteSpace($env:SOURCE_REPO_TOKEN)) {
+              throw "SOURCE_REPO_TOKEN is missing. Add it in CircleCI Project Settings > Environment Variables. It must have read-only Contents access to saman1967/TECNO-OPTICAL-ERP."
+            }
+
+            Write-Host "Downloading the latest stable Flutter SDK..."
+            $releaseInfo = Invoke-RestMethod "https://storage.googleapis.com/flutter_infra_release/releases/releases_windows.json"
+            $stableHash = $releaseInfo.current_release.stable
+            $release = $releaseInfo.releases | Where-Object { $_.hash -eq $stableHash } | Select-Object -First 1
+            if ($null -eq $release) { throw "Could not locate the current stable Flutter SDK release." }
+            $flutterZip = "$env:TEMP\flutter_windows_stable.zip"
+            Invoke-WebRequest -Uri ("https://storage.googleapis.com/flutter_infra_release/releases/" + $release.archive) -OutFile $flutterZip
+            Expand-Archive -Path $flutterZip -DestinationPath "$env:USERPROFILE" -Force
+            $env:PATH = "$env:USERPROFILE\flutter\bin;$env:PATH"
+            flutter --version
+
+            Write-Host "Cloning the private ERP source branch..."
+            $headers = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$env:SOURCE_REPO_TOKEN"))
+            git -c http.extraheader="AUTHORIZATION: basic $headers" clone --depth 1 --branch fresh/nova-v1 https://github.com/saman1967/TECNO-OPTICAL-ERP.git source
+            if (!(Test-Path "source\pubspec.yaml")) { throw "pubspec.yaml not found in the ERP source repository." }
+
+            Set-Location source
+            flutter config --enable-windows-desktop
+            if (!(Test-Path "windows\CMakeLists.txt")) {
+              flutter create --platforms=windows .
+            }
+            flutter pub get
+            flutter build windows --release
+
+            $exe = Get-ChildItem -Path "build\windows" -Filter "*.exe" -Recurse | Where-Object { $_.FullName -match "runner\\Release" } | Select-Object -First 1
+            if ($null -eq $exe) { throw "Release EXE was not found after the Flutter build." }
+            $releaseDir = Split-Path $exe.FullName -Parent
+            New-Item -ItemType Directory -Force -Path "..\output" | Out-Null
+            Compress-Archive -Path "$releaseDir\*" -DestinationPath "..\output\TECNO-OPTICAL-ERP-WINDOWS-RELEASE.zip" -Force
+            Write-Host "Windows release package created."
+
+      - store_artifacts:
+          path: output/TECNO-OPTICAL-ERP-WINDOWS-RELEASE.zip
+          destination: TECNO-OPTICAL-ERP-WINDOWS-RELEASE.zip
+
 workflows:
-  say-hello-workflow: # This is the name of the workflow, feel free to change it to better match your workflow.
-    # Inside the workflow, you define the jobs you want to run.
+  windows_exe_only:
     jobs:
-      - say-hello
+      - build_windows_exe
